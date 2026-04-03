@@ -1,4 +1,3 @@
-import "dotenv/config";
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { createAgent, tool } from "langchain";
 import { z } from "zod";
@@ -24,24 +23,27 @@ const calculatorTool = tool(
   }
 );
 
-async function run({question}: {question: string}) {
-  const agent = createAgent({
-    model,
-    tools: [calculatorTool],
-    systemPrompt: "You are a helpful assistant.",
-  });
+// Agent is created once and reused across requests
+const agent = createAgent({
+  model,
+  tools: [calculatorTool],
+  systemPrompt: "You are a helpful assistant.",
+});
 
-  console.log("Invoking agent...");
+export async function askAgent(question: string): Promise<string> {
   const result = await agent.invoke({
     messages: [{ role: "user", content: question }],
-    // messages: [{ role: "user", content: "What is 100 / 5 + 20?" }],
   });
-  console.log("Agent done. Messages:", result.messages.length);
 
   const lastMessage = result.messages[result.messages.length - 1];
-  console.log("TYPE:", typeof lastMessage?.content);
-  console.log("CONTENT:", JSON.stringify(lastMessage?.content));
-  console.log("MESSAGES COUNT:", result.messages.length);
-}
+  const content = lastMessage?.content;
 
-run({ question: "What is mitochondria?" }).catch(console.error);
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .filter((c: any) => c.type === "text")
+      .map((c: any) => c.text)
+      .join("");
+  }
+  return String(content);
+}

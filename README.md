@@ -1,12 +1,13 @@
-# LangChain Agent
+# LangChain Agent API
 
-A simple AI agent built with [LangChain](https://js.langchain.com/) and Google Gemini that can answer questions and perform math calculations using tools.
+An AI agent built with [LangChain](https://js.langchain.com/) and Google Gemini, exposed as a REST API via Express. It can answer questions and perform math calculations using tools.
 
 ## Features
 
 - Powered by Google Gemini via `@langchain/google-genai`
 - Tool-calling agent using LangChain's `createAgent`
 - Built-in calculator tool for math expressions
+- REST API via Express — integrates with any system over HTTP
 - Written in TypeScript
 
 ## Prerequisites
@@ -26,31 +27,83 @@ A simple AI agent built with [LangChain](https://js.langchain.com/) and Google G
 
    ```env
    GOOGLE_API_KEY=your_google_api_key_here
+   PORT=3000
    ```
 
-## Usage
-
-Run the agent:
+## Running the Server
 
 ```bash
-npx ts-node src/agent.ts
+npm run dev    # development — auto-restarts on file changes
+npm start      # production
 ```
 
-To change the question, edit the `run()` call at the bottom of `src/agent.ts`:
+The server starts at `http://localhost:3000` by default.
 
-```typescript
-run({ question: "Your question here" }).catch(console.error);
+## API Reference
+
+### `POST /ask`
+
+Send a question to the agent and get an answer.
+
+**Request body:**
+```json
+{ "question": "What is 100 / 5 + 20?" }
+```
+
+**Response:**
+```json
+{ "answer": "The answer is 40." }
+```
+
+**Errors:**
+| Status | Reason |
+|---|---|
+| `400` | Missing or empty `question` field |
+| `500` | Internal server error |
+
+---
+
+### `GET /health`
+
+Health check endpoint.
+
+**Response:**
+```json
+{ "status": "ok" }
+```
+
+## Example Requests
+
+**curl (cmd):**
+```bash
+curl -X POST http://localhost:3000/ask -H "Content-Type: application/json" -d "{\"question\": \"What is mitochondria?\"}"
+```
+
+**PowerShell:**
+```powershell
+Invoke-RestMethod -Uri http://localhost:3000/ask -Method POST -ContentType "application/json" -Body '{"question": "What is mitochondria?"}'
+```
+
+**JavaScript (fetch):**
+```javascript
+const res = await fetch("http://localhost:3000/ask", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ question: "What is mitochondria?" }),
+});
+const { answer } = await res.json();
 ```
 
 ## Project Structure
 
 ```
 ├── src/
-│   └── agent.ts       # Main agent logic
+│   ├── agent.ts       # Agent logic and askAgent() export
+│   └── server.ts      # Express REST API server
 ├── .env               # API keys (not committed)
 ├── .gitignore
 ├── package.json
-└── tsconfig.json
+└── README.md
 ```
 
 ## Dependencies
@@ -59,6 +112,7 @@ run({ question: "Your question here" }).catch(console.error);
 |---|---|
 | `langchain` | Agent framework and tool utilities |
 | `@langchain/google-genai` | Google Gemini model integration |
+| `express` | HTTP server / REST API |
 | `zod` | Tool input schema validation |
 | `dotenv` | Load environment variables |
 
@@ -68,6 +122,7 @@ run({ question: "Your question here" }).catch(console.error);
 2. A `calculator` tool is registered — the agent calls it when math is needed
 3. `createAgent` builds a ReAct-style agent that decides when to use tools
 4. `agent.invoke()` runs the reasoning loop until a final answer is produced
+5. The Express server exposes this as a `POST /ask` endpoint
 
 ## Security Note
 
