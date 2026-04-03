@@ -7,6 +7,7 @@ An AI agent built with [LangChain](https://js.langchain.com/) and Google Gemini,
 - Powered by Google Gemini via `@langchain/google-genai`
 - Tool-calling agent using LangChain's `createAgent`
 - Built-in calculator tool for math expressions
+- **Multi-turn conversation memory** — context is preserved across messages within a session
 - REST API via Express — integrates with any system over HTTP
 - Written in TypeScript
 
@@ -43,17 +44,25 @@ The server starts at `http://localhost:3000` by default.
 
 ### `POST /ask`
 
-Send a question to the agent and get an answer.
+Send a question to the agent and get an answer. Pass `threadId` to continue an existing conversation — omit it to start a new one.
 
 **Request body:**
 ```json
-{ "question": "What is 100 / 5 + 20?" }
+{
+  "question": "What is 100 / 5 + 20?",
+  "threadId": "optional-session-id"
+}
 ```
 
 **Response:**
 ```json
-{ "answer": "The answer is 40." }
+{
+  "answer": "The answer is 40.",
+  "threadId": "abc-123-..."
+}
 ```
+
+The `threadId` in the response is the same one you passed in, or a newly generated UUID if you didn't provide one. Save it to continue the conversation.
 
 **Errors:**
 | Status | Reason |
@@ -74,6 +83,8 @@ Health check endpoint.
 
 ## Example Requests
 
+### Single question
+
 **curl (cmd):**
 ```bash
 curl -X POST http://localhost:3000/ask -H "Content-Type: application/json" -d "{\"question\": \"What is mitochondria?\"}"
@@ -84,14 +95,27 @@ curl -X POST http://localhost:3000/ask -H "Content-Type: application/json" -d "{
 Invoke-RestMethod -Uri http://localhost:3000/ask -Method POST -ContentType "application/json" -Body '{"question": "What is mitochondria?"}'
 ```
 
+### Multi-turn conversation
+
 **JavaScript (fetch):**
 ```javascript
-const res = await fetch("http://localhost:3000/ask", {
+// Turn 1 — start a new conversation
+const res1 = await fetch("http://localhost:3000/ask", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ question: "What is mitochondria?" }),
+  body: JSON.stringify({ question: "My name is Alex." }),
 });
-const { answer } = await res.json();
+const { answer: answer1, threadId } = await res1.json();
+console.log(answer1); // "Nice to meet you, Alex!"
+
+// Turn 2 — continue the same conversation
+const res2 = await fetch("http://localhost:3000/ask", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ question: "What is my name?", threadId }),
+});
+const { answer: answer2 } = await res2.json();
+console.log(answer2); // "Your name is Alex."
 ```
 
 ## Project Structure
@@ -112,6 +136,7 @@ const { answer } = await res.json();
 |---|---|
 | `langchain` | Agent framework and tool utilities |
 | `@langchain/google-genai` | Google Gemini model integration |
+| `@langchain/langgraph` | Conversation memory via `MemorySaver` |
 | `express` | HTTP server / REST API |
 | `zod` | Tool input schema validation |
 | `dotenv` | Load environment variables |
@@ -120,9 +145,12 @@ const { answer } = await res.json();
 
 1. A `ChatGoogleGenerativeAI` model is initialized with Gemini
 2. A `calculator` tool is registered — the agent calls it when math is needed
-3. `createAgent` builds a ReAct-style agent that decides when to use tools
-4. `agent.invoke()` runs the reasoning loop until a final answer is produced
-5. The Express server exposes this as a `POST /ask` endpoint
+3. `MemorySaver` is created as an in-memory checkpointer
+4. `createAgent` builds a ReAct-style agent with the checkpointer attached
+5. Each `agent.invoke()` call passes a `thread_id` — LangGraph loads the history for that thread, runs the reasoning loop, then saves the updated state back
+6. The Express server exposes this as a `POST /ask` endpoint, generating or forwarding the `threadId`
+
+> **Note:** `MemorySaver` stores history in RAM. History is lost when the server restarts. For persistence across restarts, swap it for a database-backed checkpointer such as `@langchain/langgraph-checkpoint-sqlite` or `@langchain/langgraph-checkpoint-postgres`.
 
 ## Security Note
 

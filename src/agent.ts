@@ -1,5 +1,6 @@
 import { ChatGoogleGenerativeAI } from "@langchain/google-genai";
 import { createAgent, tool } from "langchain";
+import { MemorySaver } from "@langchain/langgraph";
 import { z } from "zod";
 
 // Model
@@ -23,17 +24,22 @@ const calculatorTool = tool(
   }
 );
 
+// MemorySaver stores conversation history in-memory, keyed by threadId
+const memory = new MemorySaver();
+
 // Agent is created once and reused across requests
 const agent = createAgent({
   model,
   tools: [calculatorTool],
   systemPrompt: "You are a helpful assistant.",
+  checkpointer: memory,
 });
 
-export async function askAgent(question: string): Promise<string> {
-  const result = await agent.invoke({
-    messages: [{ role: "user", content: question }],
-  });
+export async function askAgent(question: string, threadId: string): Promise<string> {
+  const result = await agent.invoke(
+    { messages: [{ role: "user", content: question }] },
+    { configurable: { thread_id: threadId } }
+  );
 
   const lastMessage = result.messages[result.messages.length - 1];
   const content = lastMessage?.content;
