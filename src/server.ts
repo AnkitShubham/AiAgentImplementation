@@ -2,6 +2,7 @@ import "dotenv/config";
 import express, { Request, Response, NextFunction } from "express";
 import { randomUUID } from "crypto";
 import { askAgent } from "./agent.js";
+import { startFlow, runFlowStep } from "./flow.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -35,6 +36,38 @@ app.post("/ask", async (req: Request, res: Response, next: NextFunction) => {
 // Health check
 app.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok" });
+});
+
+// POST /flow
+// Start a new flow:    POST /flow  {}
+//                      ← { reply: "<first question>", threadId: "<id>", done: false }
+//
+// Continue the flow:   POST /flow  { "answer": "John", "threadId": "<id>" }
+//                      ← { reply: "<next question>", threadId: "<id>", done: false }
+//
+// Final step:          POST /flow  { "answer": "INV-001", "threadId": "<id>" }
+//                      ← { reply: "Thank you! ...", threadId: "<id>", done: true, summary: { ... } }
+app.post("/flow", async (req: Request, res: Response, next: NextFunction) => {
+  const { answer, threadId } = req.body;
+
+  const resolvedThreadId: string =
+    typeof threadId === "string" && threadId.trim() !== ""
+      ? threadId.trim()
+      : randomUUID();
+
+  try {
+    if (!answer || typeof answer !== "string" || answer.trim() === "") {
+      // No answer supplied → start a new flow and return the first question
+      const result = startFlow(resolvedThreadId);
+      res.json({ ...result, threadId: resolvedThreadId, done: false });
+      return;
+    }
+
+    const result = await runFlowStep(answer.trim(), resolvedThreadId);
+    res.json({ ...result, threadId: resolvedThreadId });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Global error handler
